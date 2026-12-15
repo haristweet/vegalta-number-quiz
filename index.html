@@ -29,7 +29,10 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 .brand i{width:16px;height:16px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px var(--blue)}
 .link{background:none;border:none;color:var(--ink-sub);font-size:var(--fs-s);padding:var(--space-2);border-radius:var(--radius-s);cursor:pointer}
 .hd-r{display:flex;gap:var(--space-1)}
-.link{min-height:44px;min-width:44px}
+.link{min-height:44px;min-width:44px;white-space:nowrap;padding:var(--space-2)}
+.link[aria-pressed="false"]{text-decoration:line-through;opacity:.6}
+.brand{white-space:nowrap}
+@media (max-width:400px){.brand{font-size:var(--fs-s)}}
 .link:focus-visible,button:focus-visible{outline:3px solid var(--gold-deep);outline-offset:2px}
 h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
 .lead{color:var(--ink-sub);font-size:var(--fs-m);margin-bottom:var(--space-5);line-height:1.6}
@@ -107,10 +110,11 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
 </style>
 </head>
 <body>
+<audio id="bgm" src="bgm.mp3" loop preload="auto"></audio>
 <div class="wrap">
   <header>
     <div class="brand"><i aria-hidden="true"></i>ベガルタ背番号クイズ</div>
-    <div class="hd-r"><button class="link" id="sndBtn" aria-pressed="true">音 オン</button><button class="link" id="quitBtn" hidden>やめる</button></div>
+    <div class="hd-r"><button class="link" id="bgmBtn" aria-pressed="true">BGM オン</button><button class="link" id="sndBtn" aria-pressed="true">効果音 オン</button><button class="link" id="quitBtn" hidden>やめる</button></div>
   </header>
 
   <!-- 設定画面 -->
@@ -362,8 +366,18 @@ $("againBtn").onclick=()=>start(state.isRetry?state.lastQueue:null);
 $("retryMissBtn").onclick=()=>start(state.misses.slice());
 $("homeBtn").onclick=()=>{show("setup");showBest()};
 $("quitBtn").onclick=()=>{show("setup");showBest()};
-function paintSnd(){$("sndBtn").textContent=sfx.on?"音 オン":"音 オフ";$("sndBtn").setAttribute("aria-pressed",sfx.on)}
+function paintSnd(){$("sndBtn").textContent="効果音";$("sndBtn").setAttribute("aria-label",sfx.on?"効果音 オン":"効果音 オフ");$("sndBtn").setAttribute("aria-pressed",sfx.on)}
 $("sndBtn").onclick=()=>{sfx.toggle();paintSnd()};
+// BGM「愛 オーランド」。ブラウザは最初の操作のあとでないと鳴らせないので、最初のタップで流しはじめる
+const bgm={el:$("bgm"),on:true};
+try{bgm.on=localStorage.getItem("vbq-bgm")!=="off"}catch(e){}
+bgm.el.volume=.45;
+function bgmPlay(){if(bgm.on&&bgm.el.paused)bgm.el.play().catch(()=>{})}
+function paintBgm(){$("bgmBtn").textContent="BGM";$("bgmBtn").setAttribute("aria-label",bgm.on?"BGM オン":"BGM オフ");$("bgmBtn").setAttribute("aria-pressed",bgm.on)}
+$("bgmBtn").onclick=e=>{e.stopPropagation();bgm.on=!bgm.on;try{localStorage.setItem("vbq-bgm",bgm.on?"on":"off")}catch(err){}if(bgm.on)bgm.el.play().catch(()=>{});else bgm.el.pause();paintBgm()};
+document.addEventListener("pointerdown",bgmPlay);
+document.addEventListener("keydown",bgmPlay);
+paintBgm();
 $("cnt").textContent=PLAYERS.length;
 document.querySelectorAll("[data-pos]").forEach(b=>{if(b.dataset.pos!=="ALL"&&!PLAYERS.some(p=>p.pos===b.dataset.pos))b.hidden=true});
 updateLenLabel();showBest();paintSnd();
