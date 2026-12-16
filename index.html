@@ -162,6 +162,7 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
     <div class="stage" id="stage" aria-live="polite"></div>
     <div class="answers" id="answers"></div>
     <div class="feedback" id="feedback" role="status"></div>
+    <button class="primary" id="nextBtn" hidden>次の問題へ</button>
   </section>
 
   <!-- 結果画面 -->
@@ -276,7 +277,7 @@ function start(list){
   state.queue = list ? shuffle(list) : (state.len==="10"?p.slice(0,10):p);
   state.lastQueue = state.queue.slice();
   state.i=0;state.score=0;state.streak=0;state.misses=[];state.isRetry=!!list;
-  show("quiz");sfx.start();next();
+  $("nextBtn").hidden=true;show("quiz");sfx.start();next();
 }
 
 function pickChoices(ans){
@@ -347,14 +348,23 @@ function answer(btn,choice,q){
   }
   if(state.mode==="age")btns.forEach(b=>{const p=PLAYERS.find(x=>String(x.num)===b.dataset.num);b.insertAdjacentHTML("beforeend",`<span class="mk">${b.classList.contains("correct")?"○ ":b.classList.contains("wrong")?"× ":""}${yearOf(p)}年生まれ</span>`)});
   if(state.mode==="num2name")btns.forEach(b=>{if(b.classList.contains("correct"))b.insertAdjacentHTML("beforeend",'<span class="mk">○ 正解</span>');else if(b.classList.contains("wrong"))b.insertAdjacentHTML("beforeend",'<span class="mk">×</span>')});
-  try{fb.scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}catch(e){}
   $("qScore").textContent = `正解 ${state.score}`;
-  setTimeout(()=>{
-    state.i++;
-    if(state.i<state.queue.length)next();else finish();
-  }, state.mode==="age"?(ok?1600:2800):(ok?700:1500));
+  if(state.mode==="age"){
+    // 同い年さがしは解説を読んでから自分で進む
+    const nb=$("nextBtn");
+    nb.textContent = state.i+1<state.queue.length?"次の問題へ":"結果を見る";
+    nb.hidden=false;
+    try{nb.scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}catch(e){}
+  }else{
+    setTimeout(goNext, ok?700:1500);
+  }
 }
 
+function goNext(){
+  $("nextBtn").hidden=true;
+  state.i++;
+  if(state.i<state.queue.length)next();else finish();
+}
 function finish(){
   const t=state.queue.length,s=state.score,r=s/t;
   $("rScore").innerHTML=`${s}<small>/${t}</small>`;
@@ -383,10 +393,12 @@ function finish(){
 
 document.addEventListener("keydown",e=>{
   if($("quiz").hidden)return;
+  if((e.key==="Enter"||e.key===" ")&&!$("nextBtn").hidden){e.preventDefault();$("nextBtn").click();return}
   const n=parseInt(e.key,10);
   if(n>=1&&n<=4){const b=$("answers").children[n-1];if(b&&!b.disabled)b.click()}
 });
 $("startBtn").onclick=()=>start();
+$("nextBtn").onclick=()=>{sfx.tap();goNext()};
 $("againBtn").onclick=()=>start(state.isRetry?state.lastQueue:null);
 $("retryMissBtn").onclick=()=>start(state.misses.slice());
 $("homeBtn").onclick=()=>{show("setup");showBest()};
