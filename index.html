@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ベガルタ背番号クイズ</title>
-<meta name="claude:search" content="ベガルタ仙台のトップチーム選手の背番号を当てる4択クイズ。選手名から背番号を当てるモードと、背番号から選手を当てるモードを選べる。黄色と青のクラブカラーのスマホ向け画面で、問題数とポジションの絞り込み、まちがえた選手の復習ができる。サッカー背番号当てゲーム。">
+<meta name="claude:search" content="ベガルタ仙台のトップチーム選手の背番号を当てる4択クイズ。選手名から背番号、背番号から選手、同い年の選手さがしの3モードを選べる。黄色と青のクラブカラーのスマホ向け画面で、問題数とポジションの絞り込み、まちがえた選手の復習ができる。サッカー背番号当てゲーム。">
 <style>
 :root{
   --space-1:4px;--space-2:8px;--space-3:16px;--space-4:24px;--space-5:32px;--space-6:48px;--space-7:64px;
@@ -82,7 +82,7 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
 .ans.correct::before{content:"○ "}
 .ans.wrong::before{content:"× "}
 .ans.dim{opacity:.45}
-.feedback{min-height:var(--space-6);margin-top:var(--space-3);font-size:var(--fs-m);font-weight:700;text-align:center;display:flex;align-items:center;justify-content:center}
+.feedback{min-height:var(--space-6);line-height:1.5;flex-wrap:wrap;margin-top:var(--space-3);font-size:var(--fs-m);font-weight:700;text-align:center;display:flex;align-items:center;justify-content:center}
 .feedback.ok{color:var(--ok)}.feedback.ng{color:var(--ng)}
 .streak{color:var(--gold-deep);font-weight:800}
 
@@ -127,6 +127,7 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
       <div class="seg" role="group" aria-labelledby="modeLabel">
         <button class="opt" data-mode="name2num" aria-pressed="true">選手名 → 背番号<small>名前を見て、番号を当てる</small></button>
         <button class="opt" data-mode="num2name" aria-pressed="false">背番号 → 選手名<small>番号を見て、だれか当てる</small></button>
+        <button class="opt" data-mode="age" aria-pressed="false">同い年さがし<small>生まれた年が同じ選手を当てる</small></button>
       </div>
     </div>
 
@@ -151,7 +152,7 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
 
     <button class="primary" id="startBtn">スタート</button>
     <p class="best" id="bestText"></p>
-    <p class="note">背番号はJリーグ公式サイトの選手一覧（2026/11/20更新）にもとづく。似顔絵：hari</p>
+    <p class="note">背番号はJリーグ公式サイトの選手一覧（2026/11/20更新）、生年月日は選手名鑑のメンバーリストにもとづく。似顔絵：hari</p>
   </section>
 
   <!-- 出題画面 -->
@@ -246,7 +247,18 @@ document.querySelectorAll("[data-mode],[data-len],[data-pos]").forEach(b=>{
     updateLenLabel(); showBest(); sfx.tap();
   });
 });
-function pool(){return state.pos==="ALL"?PLAYERS:PLAYERS.filter(p=>p.pos===state.pos)}
+// 生年月日（選手名鑑のメンバーリストより）。「同い年」は生まれた年が同じこと
+const BIRTH = {1:"1994-10-05",29:"1992-04-03",33:"1987-05-07",41:"2003-10-02",
+  2:"2002-04-13",3:"1993-07-28",5:"1997-06-28",19:"2001-03-06",22:"2000-06-10",24:"2007-11-19",42:"2001-07-06",44:"2000-04-25",55:"1993-09-18",
+  4:"2002-07-08",6:"2000-02-27",8:"2001-09-15",10:"2001-06-23",14:"2002-08-17",15:"2006-06-15",17:"2000-05-31",23:"2002-01-24",26:"2006-05-30",27:"1997-09-17",37:"2003-11-08",80:"2001-04-28",
+  7:"1999-04-18",9:"1999-08-05",11:"2000-09-29",18:"1998-11-24",20:"2004-06-05",30:"2005-06-15",34:"2007-05-09",40:"2006-04-08",47:"1999-10-24"};
+const yearOf = p => +(BIRTH[p.num]||"0").slice(0,4);
+const mates = p => PLAYERS.filter(x=>x!==p && yearOf(x)===yearOf(p));
+function pool(){
+  let list = state.pos==="ALL"?PLAYERS:PLAYERS.filter(p=>p.pos===state.pos);
+  if(state.mode==="age") list = list.filter(p=>mates(p).length);
+  return list;
+}
 function updateLenLabel(){
   const n = pool().length;
   document.querySelector('[data-len="all"]').textContent = `全員（${n}問）`;
@@ -268,11 +280,18 @@ function start(list){
 }
 
 function pickChoices(ans){
+  if(state.mode==="age"){
+    // 正解は同じ年生まれの1人。ハズレは近い年の生まれから優先して選ぶ
+    const correct = shuffle(mates(ans))[0], y=yearOf(ans);
+    const others = shuffle(PLAYERS.filter(p=>p!==ans && yearOf(p)!==y))
+      .sort((a,b)=>Math.min(Math.abs(yearOf(a)-y),3)-Math.min(Math.abs(yearOf(b)-y),3));
+    return {choices:shuffle([correct,...others.slice(0,3)]), correct};
+  }
   // 同ポジションから優先的にまぎらわしい選択肢を作る
   const same = shuffle(PLAYERS.filter(p=>p!==ans && p.pos===ans.pos));
   const other = shuffle(PLAYERS.filter(p=>p!==ans && p.pos!==ans.pos));
   const picks = same.slice(0,2).concat(other).slice(0,3);
-  return shuffle([ans,...picks]);
+  return {choices:shuffle([ans,...picks]), correct:ans};
 }
 
 function next(){
@@ -285,11 +304,14 @@ function next(){
   stage.classList.remove("pop");void stage.offsetWidth;stage.classList.add("pop");
   if(state.mode==="name2num"){
     stage.innerHTML = `${FACES[q.num]?avatar(q,"l"):""}<span class="pos">${q.pos}</span><div class="q-name">${q.name}</div><div class="q-ask">の背番号は？</div>`;
+  }else if(state.mode==="age"){
+    stage.innerHTML = `${avatar(q,"l")}<span class="pos">${q.pos}</span><div class="q-name">${q.name}</div><div class="q-ask">と同い年はだれ？</div>`;
   }else{
     stage.innerHTML = `<span class="pos">${q.pos}</span><div class="q-num"><span class="sr">背番号</span>${q.num}</div><div class="q-ask">はだれ？</div>`;
   }
   const box=$("answers");box.innerHTML="";
-  pickChoices(q).forEach((c,idx)=>{
+  const pc=pickChoices(q); state.correct=pc.correct;
+  pc.choices.forEach((c,idx)=>{
     const b=document.createElement("button");
     if(state.mode==="name2num"){b.className="ans num";b.textContent=c.num}
     else{b.className="ans face";b.innerHTML=`${avatar(c,"m",true)}<span class="nm">${c.name}</span>`;b.dataset.num=c.num}
@@ -304,30 +326,33 @@ function answer(btn,choice,q){
   const btns=[...$("answers").children];
   if(btns[0].disabled)return;
   btns.forEach(b=>b.disabled=true);
-  const ok = choice===q;
+  const ok = choice===state.correct, y=yearOf(q);
+  const grp = ()=>mates(q).map(p=>p.name.split(" ")[0]).join("・");
   const fb=$("feedback");
   if(ok){
     state.score++;state.streak++;
     btn.classList.add("correct");
     fb.className="feedback ok";
-    fb.innerHTML = `正解！ ${q.num}番 ${q.name}` + (state.streak>=3?` <span class="streak">　${state.streak}連続</span>`:"");
+    fb.innerHTML = (state.mode==="age"?`正解！ ${y}年生まれ：${grp()}`:`正解！ ${q.num}番 ${q.name}`) + (state.streak>=3?` <span class="streak">　${state.streak}連続</span>`:"");
     sfx.correct(state.streak);
     if(navigator.vibrate)navigator.vibrate(20);
   }else{
     state.streak=0;state.misses.push(q);
     btn.classList.add("wrong");
-    btns.forEach(b=>{const hit=state.mode==="name2num"?b.textContent===String(q.num):b.dataset.num===String(q.num);if(hit)b.classList.add("correct");else if(b!==btn)b.classList.add("dim")});
+    btns.forEach(b=>{const hit=state.mode==="name2num"?b.textContent===String(q.num):b.dataset.num===String(state.correct.num);if(hit)b.classList.add("correct");else if(b!==btn)b.classList.add("dim")});
     fb.className="feedback ng";
-    fb.textContent = `正解は ${q.num}番 ${q.name}`;
+    fb.textContent = state.mode==="age"?`${q.name.split(" ")[0]}と同い年（${y}年生まれ）は ${grp()}`:`正解は ${q.num}番 ${q.name}`;
     sfx.wrong();
     if(navigator.vibrate)navigator.vibrate([30,40,30]);
   }
+  if(state.mode==="age")btns.forEach(b=>{const p=PLAYERS.find(x=>String(x.num)===b.dataset.num);b.insertAdjacentHTML("beforeend",`<span class="mk">${b.classList.contains("correct")?"○ ":b.classList.contains("wrong")?"× ":""}${yearOf(p)}年生まれ</span>`)});
   if(state.mode==="num2name")btns.forEach(b=>{if(b.classList.contains("correct"))b.insertAdjacentHTML("beforeend",'<span class="mk">○ 正解</span>');else if(b.classList.contains("wrong"))b.insertAdjacentHTML("beforeend",'<span class="mk">×</span>')});
+  try{fb.scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}catch(e){}
   $("qScore").textContent = `正解 ${state.score}`;
   setTimeout(()=>{
     state.i++;
     if(state.i<state.queue.length)next();else finish();
-  }, ok?700:1500);
+  }, state.mode==="age"?(ok?1600:2800):(ok?700:1500));
 }
 
 function finish(){
@@ -345,7 +370,7 @@ function finish(){
   const ul=$("missList");ul.innerHTML="";
   state.misses.sort((a,b)=>a.num-b.num).forEach(p=>{
     const li=document.createElement("li");
-    li.innerHTML=`${avatar(p,"s")}<span class="n">${p.num}</span><span class="nm">${p.name}</span><span class="p">${p.pos}</span>`;
+    li.innerHTML=`${avatar(p,"s")}<span class="n">${p.num}</span><span class="nm">${p.name}</span><span class="p">${state.mode==="age"?yearOf(p)+"年生":p.pos}</span>`;
     ul.appendChild(li);
   });
   $("missWrap").hidden=!state.misses.length;
