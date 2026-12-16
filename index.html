@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ベガルタ背番号クイズ</title>
-<meta name="claude:search" content="ベガルタ仙台のトップチーム選手の背番号を当てる4択クイズ。選手名から背番号、背番号から選手、同い年の選手さがしの3モードを選べる。黄色と青のクラブカラーのスマホ向け画面で、問題数とポジションの絞り込み、まちがえた選手の復習ができる。サッカー背番号当てゲーム。">
+<meta name="claude:search" content="ベガルタ仙台のトップチーム選手の背番号を当てる4択クイズ。選手名から背番号、背番号から選手、同い年さがし、血液型あて、同じ血液型さがしの5モードを選べる。黄色と青のクラブカラーのスマホ向け画面で、問題数とポジションの絞り込み、まちがえた選手の復習ができる。サッカー背番号当てゲーム。">
 <style>
 :root{
   --space-1:4px;--space-2:8px;--space-3:16px;--space-4:24px;--space-5:32px;--space-6:48px;--space-7:64px;
@@ -130,6 +130,8 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
         <button class="opt" data-mode="name2num" aria-pressed="true">選手名 → 背番号<small>名前を見て、番号を当てる</small></button>
         <button class="opt" data-mode="num2name" aria-pressed="false">背番号 → 選手名<small>番号を見て、だれか当てる</small></button>
         <button class="opt" data-mode="age" aria-pressed="false">同い年さがし<small>生まれた年が同じ選手を当てる</small></button>
+        <button class="opt" data-mode="blood" aria-pressed="false">血液型あて<small>選手の血液型をA・B・O・ABから当てる</small></button>
+        <button class="opt" data-mode="bloodmate" aria-pressed="false">同じ血液型さがし<small>血液型が同じ選手を当てる</small></button>
       </div>
     </div>
 
@@ -154,7 +156,7 @@ h1{font-size:var(--fs-xl);line-height:1.3;margin-bottom:var(--space-2)}
 
     <button class="primary" id="startBtn">スタート</button>
     <p class="best" id="bestText"></p>
-    <p class="note">背番号はJリーグ公式サイトの選手一覧（2026/11/20更新）、生年月日は選手名鑑のメンバーリストにもとづく。似顔絵：hari</p>
+    <p class="note">背番号はJリーグ公式サイトの選手一覧（2026/11/20更新）、生年月日は選手名鑑のメンバーリスト、血液型はスポーツナビの選手名鑑にもとづく。似顔絵：hari</p>
   </section>
 
   <!-- 出題画面 -->
@@ -263,10 +265,18 @@ function ageOf(p){
   if(t.getMonth()+1<m||(t.getMonth()+1===m&&t.getDate()<d))a--;
   return a;
 }
-const mates = p => PLAYERS.filter(x=>x!==p && yearOf(x)===yearOf(p));
+// 血液型（スポーツナビの選手名鑑より。宮崎は載っていないので血液型のモードには出さない）
+const BLOOD = {1:"AB",29:"O",33:"A",38:"B",41:"B",49:"A",2:"A",3:"O",5:"B",13:"B",19:"O",22:"A",24:"A",42:"O",44:"A",55:"A",
+  4:"O",6:"B",8:"O",10:"AB",14:"B",15:"A",17:"B",23:"A",26:"A",27:"A",37:"A",77:"A",80:"AB",7:"O",11:"B",18:"O",20:"A",30:"O",34:"A",40:"A",47:"AB"};
+const bloodOf = p => BLOOD[p.num];
+const isMateMode = () => state.mode==="age"||state.mode==="bloodmate";
+const keyOf = p => state.mode==="bloodmate"?bloodOf(p):yearOf(p);
+const short = p => p.name.split(" ")[0];
+const mates = p => PLAYERS.filter(x=>x!==p && keyOf(x)!=null && keyOf(x)===keyOf(p));
 function pool(){
   let list = state.pos==="ALL"?PLAYERS:PLAYERS.filter(p=>p.pos===state.pos);
-  if(state.mode==="age") list = list.filter(p=>mates(p).length);
+  if(state.mode==="blood"||state.mode==="bloodmate") list = list.filter(bloodOf);
+  if(isMateMode()) list = list.filter(p=>mates(p).length);
   return list;
 }
 function updateLenLabel(){
@@ -290,6 +300,16 @@ function start(list){
 }
 
 function pickChoices(ans){
+  if(state.mode==="blood") return {choices:["A","B","O","AB"], correct:bloodOf(ans)};
+  if(state.mode==="bloodmate"){
+    // 正解は同じ血液型の1人。ハズレはちがう血液型の3人で、なるべく型をばらけさせる
+    const correct = shuffle(mates(ans))[0], bt=bloodOf(ans);
+    const others = shuffle(PLAYERS.filter(p=>p!==ans && bloodOf(p) && bloodOf(p)!==bt));
+    const picks=[], used=new Set();
+    for(const p of others){if(!used.has(bloodOf(p))){picks.push(p);used.add(bloodOf(p))}}
+    for(const p of others){if(picks.length>=3)break;if(!picks.includes(p))picks.push(p)}
+    return {choices:shuffle([correct,...picks.slice(0,3)]), correct};
+  }
   if(state.mode==="age"){
     // 正解は同じ年生まれの1人。ハズレは近い年の生まれから優先して選ぶ
     const correct = shuffle(mates(ans))[0], y=yearOf(ans);
@@ -314,8 +334,9 @@ function next(){
   stage.classList.remove("pop");void stage.offsetWidth;stage.classList.add("pop");
   if(state.mode==="name2num"){
     stage.innerHTML = `${FACES[q.num]?avatar(q,"l"):""}<span class="pos">${q.pos}</span><div class="q-name">${q.name}</div><div class="q-ask">の背番号は？</div>`;
-  }else if(state.mode==="age"){
-    stage.innerHTML = `${avatar(q,"l")}<span class="pos">${q.pos}</span><div class="q-name">${q.name}</div><div class="q-ask">と同い年はだれ？</div>`;
+  }else if(state.mode==="age"||state.mode==="bloodmate"||state.mode==="blood"){
+    const ask={age:"と同い年はだれ？",bloodmate:"と同じ血液型はだれ？",blood:"の血液型は？"}[state.mode];
+    stage.innerHTML = `${avatar(q,"l")}<span class="pos">${q.pos}</span><div class="q-name">${q.name}</div><div class="q-ask">${ask}</div>`;
   }else{
     stage.innerHTML = `<span class="pos">${q.pos}</span><div class="q-num"><span class="sr">背番号</span>${q.num}</div><div class="q-ask">はだれ？</div>`;
   }
@@ -324,6 +345,7 @@ function next(){
   pc.choices.forEach((c,idx)=>{
     const b=document.createElement("button");
     if(state.mode==="name2num"){b.className="ans num";b.textContent=c.num}
+    else if(state.mode==="blood"){b.className="ans num";b.textContent=c+"型";b.dataset.bt=c}
     else{b.className="ans face";b.innerHTML=`${avatar(c,"m",true)}<span class="nm">${c.name}</span>`;b.dataset.num=c.num}
     b.setAttribute("aria-keyshortcuts", String(idx+1));
     b.addEventListener("click",()=>answer(b,c,q));
@@ -336,30 +358,38 @@ function answer(btn,choice,q){
   const btns=[...$("answers").children];
   if(btns[0].disabled)return;
   btns.forEach(b=>b.disabled=true);
-  const ok = choice===state.correct, y=yearOf(q);
-  const grp = ()=>mates(q).map(p=>`${p.name.split(" ")[0]}（${ageOf(p)}歳）`).join("・");
+  const ok = choice===state.correct, y=yearOf(q), bt=bloodOf(q);
+  const grp = ()=>state.mode==="bloodmate"
+    ? `${mates(q).map(short).join("・")}（${short(q)}を入れて${mates(q).length+1}人）`
+    : mates(q).map(p=>`${short(p)}（${ageOf(p)}歳）`).join("・");
+  const explain = {
+    age:()=>`${short(q)}（${ageOf(q)}歳）と同じ${y}年生まれ：${grp()}`,
+    bloodmate:()=>`${short(q)}と同じ${bt}型：${grp()}`,
+    blood:()=>`${short(q)}は${bt}型`
+  }[state.mode];
   const fb=$("feedback");
   if(ok){
     state.score++;state.streak++;
     btn.classList.add("correct");
     fb.className="feedback ok";
-    fb.innerHTML = (state.mode==="age"?`正解！ ${q.name.split(" ")[0]}（${ageOf(q)}歳）と同じ${y}年生まれ：${grp()}`:`正解！ ${q.num}番 ${q.name}`) + (state.streak>=3?` <span class="streak">　${state.streak}連続</span>`:"");
+    fb.innerHTML = (explain?`正解！ ${explain()}`:`正解！ ${q.num}番 ${q.name}`) + (state.streak>=3?` <span class="streak">　${state.streak}連続</span>`:"");
     sfx.correct(state.streak);
     if(navigator.vibrate)navigator.vibrate(20);
   }else{
     state.streak=0;state.misses.push(q);
     btn.classList.add("wrong");
-    btns.forEach(b=>{const hit=state.mode==="name2num"?b.textContent===String(q.num):b.dataset.num===String(state.correct.num);if(hit)b.classList.add("correct");else if(b!==btn)b.classList.add("dim")});
+    btns.forEach(b=>{const hit=state.mode==="name2num"?b.textContent===String(q.num):state.mode==="blood"?b.dataset.bt===state.correct:b.dataset.num===String(state.correct.num);if(hit)b.classList.add("correct");else if(b!==btn)b.classList.add("dim")});
     fb.className="feedback ng";
-    fb.textContent = state.mode==="age"?`${q.name.split(" ")[0]}（${ageOf(q)}歳）と同じ${y}年生まれは ${grp()}`:`正解は ${q.num}番 ${q.name}`;
+    fb.textContent = explain?explain():`正解は ${q.num}番 ${q.name}`;
     sfx.wrong();
     if(navigator.vibrate)navigator.vibrate([30,40,30]);
   }
-  if(state.mode==="age")btns.forEach(b=>{const p=PLAYERS.find(x=>String(x.num)===b.dataset.num);b.insertAdjacentHTML("beforeend",`<span class="mk">${b.classList.contains("correct")?"○ ":b.classList.contains("wrong")?"× ":""}${yearOf(p)}年生まれ</span><span class="mk age">${ageOf(p)}歳</span>`)});
+  if(isMateMode())btns.forEach(b=>{const p=PLAYERS.find(x=>String(x.num)===b.dataset.num);const m=b.classList.contains("correct")?"○ ":b.classList.contains("wrong")?"× ":"";
+    b.insertAdjacentHTML("beforeend",state.mode==="age"?`<span class="mk">${m}${yearOf(p)}年生まれ</span><span class="mk age">${ageOf(p)}歳</span>`:`<span class="mk">${m}${bloodOf(p)}型</span>`)});
   if(state.mode==="num2name")btns.forEach(b=>{if(b.classList.contains("correct"))b.insertAdjacentHTML("beforeend",'<span class="mk">○ 正解</span>');else if(b.classList.contains("wrong"))b.insertAdjacentHTML("beforeend",'<span class="mk">×</span>')});
   $("qScore").textContent = `正解 ${state.score}`;
-  if(state.mode==="age"){
-    // 同い年さがしは解説を読んでから自分で進む
+  if(isMateMode()){
+    // さがす系のモードは解説を読んでから自分で進む
     const nb=$("nextBtn");
     nb.textContent = state.i+1<state.queue.length?"次の問題へ":"結果を見る";
     nb.hidden=false;
@@ -389,7 +419,7 @@ function finish(){
   const ul=$("missList");ul.innerHTML="";
   state.misses.sort((a,b)=>a.num-b.num).forEach(p=>{
     const li=document.createElement("li");
-    li.innerHTML=`${avatar(p,"s")}<span class="n">${p.num}</span><span class="nm">${p.name}</span><span class="p">${state.mode==="age"?yearOf(p)+"年生":p.pos}</span>`;
+    li.innerHTML=`${avatar(p,"s")}<span class="n">${p.num}</span><span class="nm">${p.name}</span><span class="p">${state.mode==="age"?yearOf(p)+"年生":state.mode.startsWith("blood")?bloodOf(p)+"型":p.pos}</span>`;
     ul.appendChild(li);
   });
   $("missWrap").hidden=!state.misses.length;
